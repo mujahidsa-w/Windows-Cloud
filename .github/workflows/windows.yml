@@ -1,5 +1,5 @@
 
-name: Windows Graphics Diagnostic
+name: Windows 3D Test
 
 on:
   workflow_dispatch:
@@ -7,28 +7,21 @@ on:
 jobs:
   test:
     runs-on: windows-2022
-
     steps:
-      - name: Graphics Diagnostic
+      - name: Check 3D
         shell: pwsh
         run: |
-          Write-Host "===== WINDOWS ====="
-          Get-CimInstance Win32_OperatingSystem |
-            Select-Object Caption,Version
+          Write-Host "=== DXGI ADAPTERS ==="
+          Get-CimInstance Win32_VideoController |
+            Format-List Name,AdapterCompatibility,AdapterRAM
 
-          Write-Host "===== DIRECTX ====="
-          Get-ChildItem "HKLM:\SOFTWARE\Microsoft\DirectX" -ErrorAction SilentlyContinue |
+          Write-Host "=== DIRECTX DLLS ==="
+          @("d3d11.dll","d3d12.dll","dxgi.dll") |
             ForEach-Object {
-              Get-ItemProperty $_.PSPath
+              $p = "$env:WINDIR\System32\$_"
+              "$_ : $(Test-Path $p)"
             }
 
-          Write-Host "===== GPU ====="
-          Get-CimInstance Win32_VideoController |
-            Format-List Name,DriverVersion,VideoModeDescription
-
-          Write-Host "===== DISPLAY DEVICES ====="
-          Get-PnpDevice -Class Display |
-            Format-List FriendlyName,Status
-
-          Write-Host "===== OPENGL ====="
-          Get-Command glxinfo -ErrorAction SilentlyContinue
+          Write-Host "=== DIRECTX RUNTIME ==="
+          Get-ChildItem "$env:WINDIR\System32\d3d*.dll" |
+            Select-Object -First 15 Name
