@@ -1,5 +1,5 @@
 
-name: Windows DirectX Test
+name: Windows Graphics Diagnostic
 
 on:
   workflow_dispatch:
@@ -7,24 +7,28 @@ on:
 jobs:
   test:
     runs-on: windows-2022
-    timeout-minutes: 5
 
     steps:
-      - name: Test DirectX
+      - name: Graphics Diagnostic
         shell: pwsh
         run: |
-          Write-Host "===== DIRECTX VERSION ====="
-          Get-ItemProperty `
-            "HKLM:\SOFTWARE\Microsoft\DirectX" |
-            Select-Object Version
+          Write-Host "===== WINDOWS ====="
+          Get-CimInstance Win32_OperatingSystem |
+            Select-Object Caption,Version
 
-          Write-Host "===== DXDIAG ====="
-          dxdiag /t "$env:RUNNER_TEMP\dxdiag.txt"
-          Start-Sleep -Seconds 5
+          Write-Host "===== DIRECTX ====="
+          Get-ChildItem "HKLM:\SOFTWARE\Microsoft\DirectX" -ErrorAction SilentlyContinue |
+            ForEach-Object {
+              Get-ItemProperty $_.PSPath
+            }
 
-          Get-Content "$env:RUNNER_TEMP\dxdiag.txt" |
-            Select-String "Card name|Feature Levels|DirectX Version|Driver Model|DDI Version"
-
-          Write-Host "===== GRAPHICS ====="
+          Write-Host "===== GPU ====="
           Get-CimInstance Win32_VideoController |
-            Format-List Name,VideoProcessor,AdapterRAM,DriverVersion
+            Format-List Name,DriverVersion,VideoModeDescription
+
+          Write-Host "===== DISPLAY DEVICES ====="
+          Get-PnpDevice -Class Display |
+            Format-List FriendlyName,Status
+
+          Write-Host "===== OPENGL ====="
+          Get-Command glxinfo -ErrorAction SilentlyContinue
