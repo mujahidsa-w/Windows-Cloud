@@ -1,5 +1,5 @@
 
-name: Start Windows
+name: Windows Hardware Test
 
 on:
   workflow_dispatch:
@@ -7,20 +7,26 @@ on:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 10
 
     steps:
-      - name: Check Windows
+      - name: Hardware Information
         shell: pwsh
         run: |
-          Write-Host "WINDOWS CLOUD STARTED!"
-          Get-ComputerInfo |
-            Select-Object WindowsProductName,
-            WindowsVersion, OsArchitecture
+          Write-Host "=== CPU ==="
           Get-CimInstance Win32_Processor |
-            Select-Object Name, NumberOfCores
+            Format-List Name,NumberOfCores,NumberOfLogicalProcessors
+
+          Write-Host "=== RAM ==="
           Get-CimInstance Win32_ComputerSystem |
-            Select-Object TotalPhysicalMemory
+            ForEach-Object {
+              "{0:N2} GB" -f ($_.TotalPhysicalMemory / 1GB)
+            }
+
+          Write-Host "=== GPU ==="
           Get-CimInstance Win32_VideoController |
-            Select-Object Name
-          Get-PSDrive C
+            Format-List Name,DriverVersion
+
+          Write-Host "=== DISK ==="
+          Get-PSDrive C |
+            Format-List Used,Free
