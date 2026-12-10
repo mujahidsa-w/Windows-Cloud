@@ -1,5 +1,5 @@
 
-name: Windows Direct3D Test
+name: Windows Performance Test
 
 on:
   workflow_dispatch:
@@ -8,18 +8,21 @@ jobs:
   test:
     runs-on: windows-2022
     steps:
-      - name: Test Direct3D
+      - name: Benchmark
         shell: pwsh
         run: |
-          Write-Host "=== WARP DRIVER ==="
-          Get-Item "$env:WINDIR\System32\d3d10warp.dll" |
-            Select-Object Name,Length,VersionInfo
+          Write-Host "=== CPU BENCHMARK ==="
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $x = 0.0
+          for ($i=1; $i -le 10000000; $i++) {
+            $x += [Math]::Sqrt($i)
+          }
+          $sw.Stop()
+          Write-Host "CPU time: $($sw.Elapsed.TotalSeconds) seconds"
 
-          Write-Host "=== DISPLAY ==="
-          Get-CimInstance Win32_VideoController |
-            Format-List Name,VideoModeDescription
+          Write-Host "=== WARP STATUS ==="
+          Test-Path "$env:WINDIR\System32\d3d10warp.dll"
 
-          Write-Host "=== GRAPHICS FEATURES ==="
-          Get-ChildItem "$env:WINDIR\System32" -Filter "d3d*.dll" |
-            Measure-Object |
-            Select-Object Count
+          Write-Host "=== MEMORY ==="
+          Get-CimInstance Win32_OperatingSystem |
+            Select-Object TotalVisibleMemorySize,FreePhysicalMemory
