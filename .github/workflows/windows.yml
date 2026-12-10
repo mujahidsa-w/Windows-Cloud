@@ -23,6 +23,16 @@ jobs:
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
 
+          
+      - name: Enable Cloud Exit Node
+        shell: pwsh
+        run: |
+          tailscale set --advertise-exit-node
+
+          Write-Host "=== CLOUD EXIT NODE ==="
+          tailscale ip -4
+          tailscale status
+
       - name: Configure Windows Desktop
         shell: pwsh
         env:
