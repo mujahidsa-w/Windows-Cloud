@@ -1,5 +1,5 @@
 
-name: Windows 3D Test
+name: Windows Direct3D Test
 
 on:
   workflow_dispatch:
@@ -8,20 +8,18 @@ jobs:
   test:
     runs-on: windows-2022
     steps:
-      - name: Check 3D
+      - name: Test Direct3D
         shell: pwsh
         run: |
-          Write-Host "=== DXGI ADAPTERS ==="
+          Write-Host "=== WARP DRIVER ==="
+          Get-Item "$env:WINDIR\System32\d3d10warp.dll" |
+            Select-Object Name,Length,VersionInfo
+
+          Write-Host "=== DISPLAY ==="
           Get-CimInstance Win32_VideoController |
-            Format-List Name,AdapterCompatibility,AdapterRAM
+            Format-List Name,VideoModeDescription
 
-          Write-Host "=== DIRECTX DLLS ==="
-          @("d3d11.dll","d3d12.dll","dxgi.dll") |
-            ForEach-Object {
-              $p = "$env:WINDIR\System32\$_"
-              "$_ : $(Test-Path $p)"
-            }
-
-          Write-Host "=== DIRECTX RUNTIME ==="
-          Get-ChildItem "$env:WINDIR\System32\d3d*.dll" |
-            Select-Object -First 15 Name
+          Write-Host "=== GRAPHICS FEATURES ==="
+          Get-ChildItem "$env:WINDIR\System32" -Filter "d3d*.dll" |
+            Measure-Object |
+            Select-Object Count
