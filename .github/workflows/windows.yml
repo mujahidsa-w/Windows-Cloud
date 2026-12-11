@@ -15,7 +15,7 @@ jobs:
   windows:
     name: Start Windows Cloud
     runs-on: windows-2022
-    timeout-minutes: 350
+    timeout-minutes: 10000000000
 
     steps:
       - name: Connect Secure Network
