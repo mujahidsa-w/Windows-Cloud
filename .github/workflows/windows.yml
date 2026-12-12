@@ -1,92 +1,103 @@
 
-name: Windows Cloud Desktop
+name: Windows Cloud - Parsec
 
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
-concurrency:
-  group: windows-cloud
-  cancel-in-progress: true
-
 jobs:
-  windows:
-    name: Start Windows Cloud
+  windows-cloud:
     runs-on: windows-2022
-    timeout-minutes: 10000000000
+    timeout-minutes: 350
 
     steps:
-      - name: Connect Secure Network
-        uses: tailscale/github-action@v4
-        with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
-
-          
-      - name: Enable Cloud Exit Node
-        shell: pwsh
-        run: |
-          tailscale set --advertise-exit-node
-
-          Write-Host "=== CLOUD EXIT NODE ==="
-          tailscale ip -4
-          tailscale status
-
-      - name: Configure Windows Desktop
+      - name: Create Cloud User and Enable RDP
         shell: pwsh
         env:
           RDP_PASSWORD: ${{ secrets.RDP_PASSWORD }}
         run: |
-          $ErrorActionPreference = "Stop"
-
-          # Create desktop account
-          $password = ConvertTo-SecureString `
-            $env:RDP_PASSWORD -AsPlainText -Force
-
-          if (-not (Get-LocalUser -Name "clouduser" `
-              -ErrorAction SilentlyContinue)) {
-            New-LocalUser -Name "clouduser" `
-              -Password $password `
-              -PasswordNeverExpires
-          } else {
-            Set-LocalUser -Name "clouduser" `
-              -Password $password
+          if ([string]::IsNullOrWhiteSpace($env:RDP_PASSWORD)) {
+            throw "Missing RDP_PASSWORD secret"
           }
 
-          Add-LocalGroupMember -Group "Administrators" `
-            -Member "clouduser" -ErrorAction SilentlyContinue
+          net user clouduser "$env:RDP_PASSWORD" /add
+          net localgroup Administrators clouduser /add
 
-          Add-LocalGroupMember -Group "Remote Desktop Users" `
-            -Member "clouduser" -ErrorAction SilentlyContinue
-
-          # Enable Remote Desktop
           Set-ItemProperty `
-            -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" `
-            -Name "fDenyTSConnections" -Value 0
+            -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" `
+            -Name fDenyTSConnections -Value 0
 
-          # Allow RDP only through Tailscale IP range
-          New-NetFirewallRule `
-            -DisplayName "RDP Tailscale Only" `
-            -Direction Inbound `
-            -Protocol TCP `
-            -LocalPort 3389 `
-            -RemoteAddress "100.64.0.0/10" `
-            -Action Allow
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
 
-          # Display connection details
-          $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
+          Write-Host "RDP enabled."
 
-          Write-Host "=================================="
-          Write-Host "WINDOWS CLOUD IS READY"
-          Write-Host "RDP ADDRESS: $ip"
-          Write-Host "USERNAME: clouduser"
-          Write-Host "PASSWORD: GitHub RDP_PASSWORD secret"
-          Write-Host "=================================="
+      - name: Connect Tailscale Temporarily
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+
+      - name: Install Parsec
+        shell: pwsh
+        run: |
+          $installer = "$env:TEMP\parsec-windows.exe"
+          $url = "https://builds.parsec.app/package/parsec-windows.exe"
+
+          Invoke-WebRequest -Uri $url -OutFile $installer
+
+          $process = Start-Process `
+            -FilePath $installer `
+            -ArgumentList "/silent", "/percomputer" `
+            -Wait -PassThru
+
+          if ($process.ExitCode -ne 0) {
+            throw "Parsec installation failed: $($process.ExitCode)"
+          }
+
+          Start-Sleep -Seconds 10
+
+          if (!(Test-Path "C:\Program Files\Parsec\parsecd.exe")) {
+            throw "Parsec executable not found."
+          }
+
+          Write-Host "Parsec installed successfully."
+
+      - name: Configure Parsec Startup
+        shell: pwsh
+        run: |
+          $exe = "C:\Program Files\Parsec\parsecd.exe"
+          $user = "$env:COMPUTERNAME\clouduser"
+
+          $action = New-ScheduledTaskAction -Execute $exe
+          $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+          $principal = New-ScheduledTaskPrincipal `
+            -UserId $user `
+            -LogonType Interactive `
+            -RunLevel Highest
+
+          Register-ScheduledTask `
+            -TaskName "Parsec Cloud Startup" `
+            -Action $action `
+            -Trigger $trigger `
+            -Principal $principal `
+            -Force
+
+          Write-Host "Parsec will start when clouduser logs in."
+
+      - name: Show Connection Information
+        shell: pwsh
+        run: |
+          Write-Host "=== TAILSCALE IP ==="
+          tailscale ip -4
+
+          Write-Host "=== PARSEC STATUS ==="
+          Get-Item "C:\Program Files\Parsec\parsecd.exe" |
+            Select-Object FullName
+
+          Write-Host "=== CLOUD READY ==="
 
       - name: Keep Windows Running
         shell: pwsh
         run: |
           while ($true) {
+            Write-Host "Windows Cloud is running..."
             Start-Sleep -Seconds 60
           }
